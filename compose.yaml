@@ -1,0 +1,59 @@
+services:
+  mtproxy:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: tg-webproxy-docker:local
+    platform: linux/amd64
+    restart: unless-stopped
+    user: "10002:10002"
+    environment:
+      MTPROXY_SECRET: ${MTPROXY_SECRET:?Set MTPROXY_SECRET in .env}
+      MTPROXY_PUBLIC_IP: ${MTPROXY_PUBLIC_IP:?Set MTPROXY_PUBLIC_IP in .env}
+    command: ["/usr/local/bin/run-mtproxy"]
+    volumes:
+      - ./secrets/proxy-secret:/run/mtproxy/proxy-secret:ro
+      - ./secrets/proxy-multi.conf:/run/mtproxy/proxy-multi.conf:ro
+    ports:
+      - "127.0.0.1:${TPROXY_HOST_PORT:-18080}:18080"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+  relay:
+    image: tg-webproxy-docker:local
+    platform: linux/amd64
+    restart: unless-stopped
+    user: "10001:10001"
+    network_mode: "service:mtproxy"
+    depends_on:
+      - mtproxy
+    command: ["/usr/local/bin/run-tproxy"]
+    volumes:
+      - ./config.json:/etc/tproxy-server/config.json:ro
+      - ./secrets/profiles.json:/run/tproxy/profiles.json:ro
+      - ./state:/var/lib/tproxy:ro
+      - ./site:/srv/tproxy-site:ro
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+  edgeproxy-bridge:
+    image: tg-webproxy-docker:local
+    platform: linux/amd64
+    restart: unless-stopped
+    user: "10001:10001"
+    network_mode: "service:mtproxy"
+    depends_on:
+      - mtproxy
+      - relay
+    command:
+      - socat
+      - TCP-LISTEN:18080,bind=0.0.0.0,reuseaddr,fork
+      - TCP:127.0.0.1:8080
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
