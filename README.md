@@ -37,7 +37,7 @@ Relay upstream принимает только числовые loopback-адр�
    openssl rand -hex 16
    ```
 
-   Вставьте один и тот же результат в `MTPROXY_SECRET` файла `.env` и в поле `secret` файла `secrets/profiles.json`. Укажите публичный IPv4 Docker-хоста в `MTPROXY_PUBLIC_IP`. Замените `public_hostname` в `config.json` на lowercase ASCII/IDNA домен. Не публикуйте `.env`, `secrets/` или содержимое `state/`.
+   Вставьте один и тот же результат в `MTPROXY_SECRET` файла `.env` и в поле `secret` файла `secrets/profiles.json`. Укажите реальный публичный IPv4, с которого исходящие соединения Docker-хоста видны в интернете, в `MTPROXY_PUBLIC_IP` (можно проверить на хосте командой `curl -4 https://api.ipify.org`). Оставленное пустым значение намеренно блокирует запуск до настройки. Замените `public_hostname` в `config.json` на lowercase ASCII/IDNA домен. Не публикуйте `.env`, `secrets/` или содержимое `state/`.
 5. Загрузите официальные конфигурационные файлы MTProxy:
 
    ```sh
@@ -94,7 +94,7 @@ curl --fail --show-error http://127.0.0.1:18080/
 
 ## Проверки и важные ограничения
 
-MTProxy в Docker обычно находится за NAT. `run-mtproxy` определяет контейнерный IPv4 и передаёт `--nat-info <container-ip>:<MTPROXY_PUBLIC_IP>`. Неверный публичный адрес может привести к тому, что клиенты подключатся к MTProxy, но relay-потоки будут зависать; проверьте логи MTProxy и актуальность `MTPROXY_PUBLIC_IP` после смены адреса сервера.
+MTProxy в Docker обычно находится за NAT. `run-mtproxy` определяет контейнерный IPv4 и передаёт `--nat-info <container-ip>:<MTPROXY_PUBLIC_IP>`. В закреплённом MTProxy `--nat-info` переводит именно локальный IPv4 в адрес, который Telegram middle-end увидит снаружи; он не определяет этот адрес автоматически. Для assertion `client_ip` должен быть ненулевым после перевода. Если `MTPROXY_PUBLIC_IP=0.0.0.0`, правило переводит `172.18.0.2` в ноль и вызывает падение при настройке RPC-шифрования. Теперь entrypoint отвергает непубличный IPv4 до запуска MTProxy и печатает строку `MTProxy NAT mapping: <container-ip> -> <public-ip>`. Для существующей установки проверьте только `MTPROXY_PUBLIC_IP` в `.env` и исправьте на фактический публичный IPv4 исходящего трафика; секреты менять не нужно. Пересоберите образ с обновлённым entrypoint и пересоздайте сервисы: `docker compose build && docker compose up -d --force-recreate`. Не указывайте адрес контейнера `172.18.0.2`, `0.0.0.0`, адрес из `.env.example` либо доменное имя.
 
 После запуска проверьте с внешней сети сайт, сертификат и доступность WEB proxy в совместимом Telegram-клиенте. Внешние подключения к 2398, 8080 и 8081 должны быть закрыты. Секрет задаётся в клиенте как 32 lowercase hex-символа; hostname — `proxy.example.com` (без `https://` и порта).
 
